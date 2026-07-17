@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Communication – SalesGenieAI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/layout.js"></script>
+<script>
+const EMAIL_TYPES = ['welcome','thank_you','follow_up','offer','product_recommendation','renewal','payment_reminder','festival_greeting','birthday_wishes','feedback_request','reactivation','vip_appreciation'];
+const WA_TYPES    = ['welcome','customer_appreciation','offer','product_suggestion','order_update','payment_reminder','meeting_reminder','festival_wishes','birthday_wishes','feedback_request','follow_up'];
+
+document.addEventListener('DOMContentLoaded', async () => {
+  requireAuth();
+  Layout.render('app', 'Communication', 'AI-powered email & WhatsApp campaigns');
+  const content = document.getElementById('page-content');
+  const params = new URLSearchParams(window.location.search);
+  const preCustomer = params.get('customer') || '';
+  const preType     = params.get('type') || 'email';
+
+  content.innerHTML = `
+    <div class="page-header">
+      <div class="page-header-left"><h1>Email & WhatsApp AI</h1><p>Generate and send personalized AI-crafted messages</p></div>
+    </div>
+    <!-- Tabs -->
+    <div style="display:flex;gap:4px;background:var(--bg);border-radius:10px;padding:4px;margin-bottom:20px;width:fit-content">
+      <button class="tab-btn ${preType==='email'?'active':''}" onclick="switchComTab('email')" id="tab-email-btn" style="padding:9px 22px;border-radius:7px;font-size:.875rem;border:none;cursor:pointer;transition:all .2s;${preType==='email'?'background:white;box-shadow:var(--shadow);font-weight:600':'color:var(--muted)'}">📧 Email</button>
+      <button class="tab-btn ${preType==='whatsapp'?'active':''}" onclick="switchComTab('whatsapp')" id="tab-wa-btn" style="padding:9px 22px;border-radius:7px;font-size:.875rem;border:none;cursor:pointer;transition:all .2s;${preType==='whatsapp'?'background:white;box-shadow:var(--shadow);font-weight:600':'color:var(--muted)'}">💬 WhatsApp</button>
+      <button class="tab-btn" onclick="switchComTab('bulk')" id="tab-bulk-btn" style="padding:9px 22px;border-radius:7px;font-size:.875rem;border:none;cursor:pointer;transition:all .2s;color:var(--muted)">📢 Bulk Campaign</button>
+      <button class="tab-btn" onclick="switchComTab('automation')" id="tab-auto-btn" style="padding:9px 22px;border-radius:7px;font-size:.875rem;border:none;cursor:pointer;transition:all .2s;color:var(--muted)">⚡ Automation</button>
+    </div>
+
+    <!-- Email -->
+    <div id="panel-email" style="display:${preType==='email'?'block':'none'}">
+      <div class="grid-1-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📧 Generate Email</div></div>
+          <div class="form-group"><label class="form-label">Customer ID</label><input class="form-control" id="email-customer-id" placeholder="Customer document ID" value="${preCustomer}"></div>
+          <div class="form-group"><label class="form-label">Email Type</label>
+            <select class="form-control" id="email-type">
+              ${EMAIL_TYPES.map(t=>`<option value="${t}">${t.replace(/_/g,' ').replace(/\b\w/g,l=>l.toUpperCase())}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">Extra Context (optional)</label><textarea class="form-control" id="email-context" rows="3" placeholder="e.g., Customer just upgraded their plan, include discount code SAVE20"></textarea></div>
+          <div style="display:flex;gap:10px;margin-top:4px">
+            <button class="btn btn-secondary" onclick="previewEmail()">👁 Preview</button>
+            <button class="btn btn-primary" onclick="generateAndSend()">📨 Generate & Send</button>
+          </div>
+        </div>
+        <div class="card" id="email-preview-card">
+          <div class="card-header"><div class="card-title">Email Preview</div><span id="email-status" class="badge badge-gray">Draft</span></div>
+          <div id="email-preview-content" style="min-height:300px;color:var(--muted);display:flex;align-items:center;justify-content:center">
+            <div style="text-align:center"><div style="font-size:2rem;margin-bottom:8px">📧</div>Configure and click Preview to see the AI-generated email</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- WhatsApp -->
+    <div id="panel-whatsapp" style="display:${preType==='whatsapp'?'block':'none'}">
+      <div class="grid-1-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">💬 Send WhatsApp</div></div>
+          <div class="form-group"><label class="form-label">Customer ID</label><input class="form-control" id="wa-customer-id" placeholder="Customer document ID" value="${preCustomer}"></div>
+          <div class="form-group"><label class="form-label">Message Type</label>
+            <select class="form-control" id="wa-type">
+              ${WA_TYPES.map(t=>`<option value="${t}">${t.replace(/_/g,' ').replace(/\b\w/g,l=>l.toUpperCase())}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">Extra Context</label><textarea class="form-control" id="wa-context" rows="3" placeholder="e.g., Special offer: 30% discount valid today only"></textarea></div>
+          <button class="btn btn-primary" style="width:100%;justify-content:center" onclick="sendWhatsApp()">💬 Send WhatsApp Message</button>
+        </div>
+        <div class="card" id="wa-result-card">
+          <div class="card-header"><div class="card-title">Message Result</div></div>
+          <div id="wa-result-content" style="min-height:200px;color:var(--muted);display:flex;align-items:center;justify-content:center">
+            <div style="text-align:center"><div style="font-size:2rem;margin-bottom:8px">💬</div>Send a message to see results here</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk Campaign -->
+    <div id="panel-bulk" style="display:none">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">📢 Bulk Email Campaign</div></div>
+          <div class="form-group"><label class="form-label">Email Type</label>
+            <select class="form-control" id="bulk-email-type">
+              ${EMAIL_TYPES.map(t=>`<option value="${t}">${t.replace(/_/g,' ').replace(/\b\w/g,l=>l.toUpperCase())}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">Target Segment</label>
+            <select class="form-control" id="bulk-segment">
+              <option value="">All Customers</option>
+              ${['VIP','Premium','Regular','New','Inactive','At Risk','High Value'].map(s=>`<option value="${s}">${s}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">Extra Context</label><textarea class="form-control" id="bulk-context" rows="3"></textarea></div>
+          <label style="display:flex;align-items:center;gap:8px;margin-bottom:14px;font-size:.875rem;cursor:pointer">
+            <input type="checkbox" id="bulk-dry-run" checked> Dry Run (preview only, don't send)
+          </label>
+          <button class="btn btn-primary" style="width:100%;justify-content:center" onclick="runBulkCampaign()">🚀 Launch Campaign</button>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Campaign Results</div></div>
+          <div id="bulk-results" style="min-height:200px;display:flex;align-items:center;justify-content:center;color:var(--muted)">
+            <div style="text-align:center"><div style="font-size:2rem;margin-bottom:8px">📊</div>Campaign results will appear here</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Automation -->
+    <div id="panel-automation" style="display:none">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">⚡ Automation Status</div>
+          <button class="btn btn-secondary btn-sm" onclick="loadAutomation()">Refresh</button>
+        </div>
+        <div id="automation-status" style="padding:20px;color:var(--muted)">Loading...</div>
+      </div>
+      <div style="margin-top:20px;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px">
+        ${[
+          {type:'inactive',icon:'😴',label:'Reactivation',desc:'Send emails to 90+ day inactive customers'},
+          {type:'birthdays',icon:'🎂',label:'Birthdays',desc:'Send birthday wishes to customers today'},
+          {type:'payments',icon:'💳',label:'Payment Reminders',desc:'Remind overdue payment customers'},
+          {type:'vip',icon:'⭐',label:'VIP Notifications',desc:'Welcome newly upgraded VIP customers'},
+          {type:'recommendations',icon:'🎯',label:'Recommendations',desc:'Post-purchase product suggestions'},
+          {type:'segmentation',icon:'🔄',label:'Re-Segmentation',desc:'Update all customer segments'},
+        ].map(a=>`
+          <div class="card" style="cursor:pointer" onclick="triggerAutomation('${a.type}')">
+            <div style="font-size:2rem;margin-bottom:8px">${a.icon}</div>
+            <div style="font-weight:600;margin-bottom:4px">${a.label}</div>
+            <div style="font-size:.8rem;color:var(--muted);margin-bottom:12px">${a.desc}</div>
+            <button class="btn btn-primary btn-sm">▶ Run Now</button>
+          </div>`).join('')}
+      </div>
+    </div>`;
+
+  if (preType === 'automation') loadAutomation();
+});
+
+function switchComTab(tab) {
+  ['email','whatsapp','bulk','automation'].forEach(t => {
+    document.getElementById(`panel-${t}`).style.display = t===tab?'block':'none';
+    const btn = document.getElementById(`tab-${t==='whatsapp'?'wa':t==='automation'?'auto':t}-btn`);
+    if(btn){ btn.style.background=t===tab?'white':''; btn.style.boxShadow=t===tab?'var(--shadow)':''; btn.style.fontWeight=t===tab?'600':'400'; btn.style.color=t===tab?'var(--dark)':'var(--muted)'; }
+  });
+  if (tab === 'automation') loadAutomation();
+}
+
+async function previewEmail() {
+  const custId = document.getElementById('email-customer-id').value.trim();
+  const type   = document.getElementById('email-type').value;
+  if (!custId) { showToast('Enter a Customer ID', 'warning'); return; }
+  document.getElementById('email-preview-content').innerHTML = `<div class="spinner" style="margin:0 auto"></div>`;
+  try {
+    const data = await apiFetch('/email/preview', { method:'POST', body:{ email_type:type, customer_id:custId, send:false }});
+    const c = data.content || {};
+    document.getElementById('email-status').textContent = 'Preview';
+    document.getElementById('email-status').className = 'badge badge-blue';
+    document.getElementById('email-preview-content').innerHTML = `
+      <div style="padding:4px">
+        <div style="background:var(--bg);border-radius:8px;padding:12px;margin-bottom:12px">
+          <div style="font-size:.75rem;color:var(--muted);margin-bottom:4px">SUBJECT</div>
+          <div style="font-weight:600">${c.subject||'—'}</div>
+        </div>
+        <div style="border:1px solid var(--border);border-radius:8px;padding:12px;max-height:400px;overflow-y:auto;font-size:.85rem;line-height:1.6">
+          ${c.body_html || `<pre style="white-space:pre-wrap">${c.body_text||'No content'}</pre>`}
+        </div>
+        ${c.cta ? `<div style="margin-top:10px"><span class="badge badge-green">CTA: ${c.cta}</span></div>` : ''}
+      </div>`;
+  } catch(err) { showToast('Preview failed: ' + err.message, 'error'); }
+}
+
+async function generateAndSend() {
+  const custId = document.getElementById('email-customer-id').value.trim();
+  const type   = document.getElementById('email-type').value;
+  const ctx    = document.getElementById('email-context').value;
+  if (!custId) { showToast('Enter a Customer ID', 'warning'); return; }
+  document.getElementById('email-preview-content').innerHTML = `<div class="spinner" style="margin:0 auto"></div>`;
+  try {
+    const data = await apiFetch('/email/generate', { method:'POST', body:{ email_type:type, customer_id:custId, extra_context:ctx, send:true }});
+    document.getElementById('email-status').className = `badge ${data.sent?'badge-green':'badge-yellow'}`;
+    document.getElementById('email-status').textContent = data.sent ? '✅ Sent' : '⚠ Not Sent';
+    showToast(data.sent ? 'Email sent successfully!' : 'Email generated but not sent (check SMTP config)', data.sent?'success':'warning');
+    const c = data.content || {};
+    document.getElementById('email-preview-content').innerHTML = `
+      <div style="padding:4px">
+        <div style="font-weight:600;margin-bottom:4px">${c.subject||'—'}</div>
+        <div style="font-size:.85rem;color:var(--muted);margin-bottom:8px">To: ${data.customer_email||'—'}</div>
+        <div style="border:1px solid var(--border);border-radius:8px;padding:12px;max-height:400px;overflow-y:auto;font-size:.85rem">
+          ${c.body_html||`<pre>${c.body_text||''}</pre>`}
+        </div>
+      </div>`;
+  } catch(err) { showToast('Failed: ' + err.message, 'error'); }
+}
+
+async function sendWhatsApp() {
+  const custId = document.getElementById('wa-customer-id').value.trim();
+  const type   = document.getElementById('wa-type').value;
+  const ctx    = document.getElementById('wa-context').value;
+  if (!custId) { showToast('Enter a Customer ID', 'warning'); return; }
+  document.getElementById('wa-result-content').innerHTML = `<div class="spinner" style="margin:0 auto"></div>`;
+  try {
+    const data = await apiFetch('/whatsapp/send', { method:'POST', body:{ message_type:type, customer_id:custId, extra_context:ctx }});
+    const ok = data.sent || data.send_result?.success;
+    showToast(ok?'WhatsApp message sent!':'Message generated (check WhatsApp config)', ok?'success':'warning');
+    document.getElementById('wa-result-content').innerHTML = `
+      <div style="padding:12px">
+        <div style="background:#dcfce7;border-radius:12px;padding:16px;margin-bottom:12px;font-size:.9rem;line-height:1.6">
+          ${data.message||'Message generated.'}
+        </div>
+        <div style="font-size:.8rem;color:var(--muted)">To: ${data.phone||'—'} · Status: ${ok?'<span style="color:#22c55e">✅ Sent</span>':'<span style="color:#eab308">⚠ Configured but not sent</span>'}</div>
+      </div>`;
+  } catch(err) { showToast('Failed: ' + err.message, 'error'); }
+}
+
+async function runBulkCampaign() {
+  const type    = document.getElementById('bulk-email-type').value;
+  const segment = document.getElementById('bulk-segment').value;
+  const ctx     = document.getElementById('bulk-context').value;
+  const dryRun  = document.getElementById('bulk-dry-run').checked;
+  document.getElementById('bulk-results').innerHTML = `<div class="spinner" style="margin:0 auto 8px"></div><div>Running campaign...</div>`;
+  try {
+    const data = await apiFetch('/email/bulk', { method:'POST', body:{ email_type:type, segment:segment||null, extra_context:ctx, dry_run:dryRun }});
+    document.getElementById('bulk-results').innerHTML = `
+      <div style="padding:8px">
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px">
+          <div style="text-align:center;padding:12px;background:var(--bg);border-radius:8px"><div style="font-size:1.4rem;font-weight:700">${data.sent||0}</div><div style="font-size:.75rem;color:var(--muted)">Sent</div></div>
+          <div style="text-align:center;padding:12px;background:var(--bg);border-radius:8px"><div style="font-size:1.4rem;font-weight:700">${data.failed||0}</div><div style="font-size:.75rem;color:var(--muted)">Failed</div></div>
+          <div style="text-align:center;padding:12px;background:var(--bg);border-radius:8px"><div style="font-size:1.4rem;font-weight:700">${data.total_targeted||0}</div><div style="font-size:.75rem;color:var(--muted)">Targeted</div></div>
+        </div>
+        ${dryRun?'<div class="badge badge-yellow">Dry Run — no emails were actually sent</div>':'<div class="badge badge-green">Campaign launched!</div>'}
+      </div>`;
+  } catch(err) { showToast('Campaign failed: ' + err.message, 'error'); }
+}
+
+async function loadAutomation() {
+  const data = await apiFetch('/automation/status').catch(()=>null);
+  if (!data) { document.getElementById('automation-status').textContent = 'Unable to load automation status.'; return; }
+  document.getElementById('automation-status').innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+      <span class="badge ${data.running?'badge-green':'badge-red'}">${data.running?'🟢 Running':'🔴 Stopped'}</span>
+      <span style="font-size:.875rem;color:var(--muted)">${data.job_count} jobs registered</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px">
+      ${(data.jobs||[]).map(j=>`<div style="background:var(--bg);border-radius:8px;padding:10px"><div style="font-weight:600;font-size:.8rem">${j.name||j.id}</div><div style="font-size:.75rem;color:var(--muted)">Next: ${j.next_run||'N/A'}</div></div>`).join('')}
+    </div>`;
+}
+
+async function triggerAutomation(type) {
+  showToast(`Running ${type} automation...`, 'info');
+  try {
+    const r = await apiFetch('/automation/trigger', { method:'POST', body:{ automation_type:type }});
+    showToast(r.success?`${type} completed!`:'Automation failed: ' + r.error, r.success?'success':'error');
+  } catch(err) { showToast('Failed: ' + err.message, 'error'); }
+}
+</script>
+</body>
+</html>

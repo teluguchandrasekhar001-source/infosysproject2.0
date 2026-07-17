@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Leads – SalesGenieAI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+.kanban { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:14px; }
+.kanban-col { background:var(--bg); border-radius:10px; padding:12px; min-height:300px; }
+.kanban-col-header { display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; font-weight:600; font-size:.85rem; }
+.kanban-count { background:var(--primary); color:white; border-radius:10px; padding:1px 8px; font-size:.7rem; }
+.lead-card {
+  background:white; border-radius:8px; padding:12px; margin-bottom:8px;
+  border:1px solid var(--border); cursor:pointer; transition:var(--transition);
+  box-shadow:var(--shadow);
+}
+.lead-card:hover { box-shadow:var(--shadow-md); transform:translateY(-1px); }
+.lead-card-name { font-weight:600; font-size:.875rem; margin-bottom:2px; }
+.lead-card-company { font-size:.75rem; color:var(--muted); margin-bottom:6px; }
+.lead-card-footer { display:flex; align-items:center; justify-content:space-between; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- Add Lead Modal -->
+<div class="modal-overlay" id="add-lead-modal">
+  <div class="modal">
+    <div class="modal-header"><div class="modal-title">Add New Lead</div><button class="modal-close" onclick="closeModal('add-lead-modal')">✕</button></div>
+    <div class="modal-body">
+      <form id="add-lead-form">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Name *</label><input class="form-control" id="l-name" required></div>
+          <div class="form-group"><label class="form-label">Email</label><input type="email" class="form-control" id="l-email"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Company</label><input class="form-control" id="l-company"></div>
+          <div class="form-group"><label class="form-label">Phone</label><input class="form-control" id="l-phone"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Source</label>
+            <select class="form-control" id="l-source">
+              <option>website</option><option>referral</option><option>social_media</option>
+              <option>cold_email</option><option>event</option><option>paid_ad</option>
+            </select>
+          </div>
+          <div class="form-group"><label class="form-label">Est. Value ($)</label><input type="number" class="form-control" id="l-value" value="0"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Engagement Score (0-100)</label><input type="number" class="form-control" id="l-engagement" value="50" min="0" max="100"></div>
+          <div class="form-group"><label class="form-label">Company Size</label><input type="number" class="form-control" id="l-company-size" value="10"></div>
+        </div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('add-lead-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveLead()">Save & Score Lead</button>
+    </div>
+  </div>
+</div>
+
+<!-- Lead Detail Modal -->
+<div class="modal-overlay" id="lead-detail-modal">
+  <div class="modal" style="max-width:600px">
+    <div class="modal-header"><div class="modal-title">Lead Details</div><button class="modal-close" onclick="closeModal('lead-detail-modal')">✕</button></div>
+    <div class="modal-body" id="lead-detail-body"></div>
+  </div>
+</div>
+
+<script src="assets/js/app.js"></script>
+<script src="assets/js/layout.js"></script>
+<script>
+let allLeads = [];
+let viewMode = 'table';
+
+document.addEventListener('DOMContentLoaded', async () => {
+  requireAuth();
+  Layout.render('app', 'Leads', 'Manage your sales pipeline');
+  const content = document.getElementById('page-content');
+  content.innerHTML = `
+    <div class="page-header">
+      <div class="page-header-left"><h1>Lead Management</h1><p>AI-scored leads with conversion predictions</p></div>
+      <div class="page-header-actions">
+        <button class="btn btn-secondary" onclick="trainModel()">🧠 Train ML Model</button>
+        <button class="btn btn-secondary" onclick="bulkScore()">🎯 Re-Score All</button>
+        <button class="btn btn-primary" onclick="openModal('add-lead-modal')">+ Add Lead</button>
+      </div>
+    </div>
+    <div class="stats-grid" id="lead-stats"></div>
+    <div class="card" style="margin-bottom:20px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <input type="text" id="lead-search" class="form-control" style="max-width:260px" placeholder="🔍 Search leads...">
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-primary btn-sm" onclick="filterCat('all')">All</button>
+          <button class="btn btn-secondary btn-sm" onclick="filterCat('Very Hot')" style="border-color:#ef4444;color:#ef4444">🔥 Very Hot</button>
+          <button class="btn btn-secondary btn-sm" onclick="filterCat('Hot')" style="border-color:#f97316;color:#f97316">🌡 Hot</button>
+          <button class="btn btn-secondary btn-sm" onclick="filterCat('Warm')" style="border-color:#eab308;color:#eab308">☀ Warm</button>
+          <button class="btn btn-secondary btn-sm" onclick="filterCat('Cold')" style="border-color:#3b82f6;color:#3b82f6">❄ Cold</button>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <button class="btn btn-secondary btn-sm" onclick="setView('table')" id="btn-table">☰ Table</button>
+          <button class="btn btn-secondary btn-sm" onclick="setView('kanban')" id="btn-kanban">⬜ Kanban</button>
+        </div>
+      </div>
+    </div>
+    <div id="leads-view"></div>`;
+
+  await loadLeads();
+  document.getElementById('lead-search').addEventListener('input', renderLeads);
+});
+
+async function loadLeads() {
+  try {
+    const [leads, stats] = await Promise.all([apiFetch('/leads?limit=500'), apiFetch('/leads/stats')]);
+    allLeads = leads || [];
+    if (stats) renderLeadStats(stats);
+    renderLeads();
+  } catch(err) { showToast('Failed to load leads', 'error'); }
+}
+
+function renderLeadStats(s) {
+  document.getElementById('lead-stats').innerHTML = [
+    { icon:'🎯', cls:'blue',   val:fmtNumber(s.total),          lbl:'Total Leads' },
+    { icon:'🔥', cls:'red',    val:fmtNumber(s.hot_leads),       lbl:'Hot Leads' },
+    { icon:'✅', cls:'green',  val:fmtNumber(s.converted),       lbl:'Converted' },
+    { icon:'📊', cls:'purple', val:fmtPct(s.conversion_rate),   lbl:'Conversion Rate' },
+    { icon:'💰', cls:'orange', val:fmtCurrency(s.pipeline_value),lbl:'Pipeline Value' },
+  ].map(k=>`<div class="stat-card"><div class="stat-icon ${k.cls}">${k.icon}</div><div class="stat-info"><div class="stat-value">${k.val}</div><div class="stat-label">${k.lbl}</div></div></div>`).join('');
+}
+
+let catFilter = 'all';
+function filterCat(cat) { catFilter = cat; renderLeads(); }
+function setView(mode) { viewMode = mode; renderLeads(); }
+
+function renderLeads() {
+  const search = (document.getElementById('lead-search')?.value||'').toLowerCase();
+  let data = allLeads
+    .filter(l => catFilter==='all' || l.score_category === catFilter)
+    .filter(l => !search || [l.name,l.email,l.company].some(f=>(f||'').toLowerCase().includes(search)));
+
+  if (viewMode === 'kanban') renderKanban(data);
+  else renderTable(data);
+}
+
+function renderTable(data) {
+  document.getElementById('leads-view').innerHTML = `
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Lead</th><th>Company</th><th>Source</th><th>Score</th><th>Stage</th><th>Value</th><th>Actions</th></tr></thead>
+          <tbody>${data.slice(0,60).map(l=>`
+            <tr>
+              <td><div style="font-weight:600">${l.name||'—'}</div><div style="font-size:.75rem;color:var(--muted)">${l.email||''}</div></td>
+              <td>${l.company||'—'}</td>
+              <td><span class="badge badge-blue">${l.source||'unknown'}</span></td>
+              <td>${scoreBadge(l.score||0)}</td>
+              <td><span class="badge badge-gray">${capitalize(l.stage||'new')}</span></td>
+              <td style="font-weight:600">${fmtCurrency(l.estimated_value||0)}</td>
+              <td>
+                <div style="display:flex;gap:6px">
+                  <button class="btn btn-secondary btn-sm" onclick="viewLead('${l.id}')">View</button>
+                  <button class="btn btn-primary btn-sm" onclick="advanceStage('${l.id}')">Advance</button>
+                </div>
+              </td>
+            </tr>`).join('')}
+          </tbody>
+        </table>
+      </div>
+    </div>`;
+}
+
+function renderKanban(data) {
+  const stages = ['new','contacted','qualified','proposal','negotiation','converted','lost'];
+  const stageColors = { new:'#6366f1',contacted:'#0ea5e9',qualified:'#22c55e',proposal:'#eab308',negotiation:'#f97316',converted:'#16a34a',lost:'#ef4444' };
+  document.getElementById('leads-view').innerHTML = `
+    <div class="kanban">
+      ${stages.map(s=>{
+        const leads = data.filter(l=>l.stage===s);
+        return `<div class="kanban-col">
+          <div class="kanban-col-header" style="color:${stageColors[s]}">
+            ${capitalize(s)}<span class="kanban-count">${leads.length}</span>
+          </div>
+          ${leads.slice(0,10).map(l=>`
+            <div class="lead-card" onclick="viewLead('${l.id}')">
+              <div class="lead-card-name">${l.name||'—'}</div>
+              <div class="lead-card-company">${l.company||'No company'}</div>
+              <div class="lead-card-footer">
+                ${scoreBadge(l.score||0)}
+                <span style="font-size:.75rem;font-weight:600">${fmtCurrency(l.estimated_value||0)}</span>
+              </div>
+            </div>`).join('')}
+        </div>`;}).join('')}
+    </div>`;
+}
+
+async function viewLead(id) {
+  openModal('lead-detail-modal');
+  document.getElementById('lead-detail-body').innerHTML = `<div style="text-align:center;padding:30px"><div class="spinner" style="margin:0 auto 8px"></div>Loading...</div>`;
+  const lead = allLeads.find(l=>l.id===id);
+  if (!lead) { document.getElementById('lead-detail-body').innerHTML = '<p>Lead not found</p>'; return; }
+  const ai = lead.ai_insight || {};
+  document.getElementById('lead-detail-body').innerHTML = `
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+      <div><div style="font-size:.75rem;color:var(--muted)">Name</div><div style="font-weight:600">${lead.name||'—'}</div></div>
+      <div><div style="font-size:.75rem;color:var(--muted)">Company</div><div style="font-weight:600">${lead.company||'—'}</div></div>
+      <div><div style="font-size:.75rem;color:var(--muted)">Email</div><div>${lead.email||'—'}</div></div>
+      <div><div style="font-size:.75rem;color:var(--muted)">Source</div><div>${lead.source||'—'}</div></div>
+      <div><div style="font-size:.75rem;color:var(--muted)">Stage</div><div>${segmentBadge(capitalize(lead.stage||'new'))}</div></div>
+      <div><div style="font-size:.75rem;color:var(--muted)">Est. Value</div><div style="font-weight:700">${fmtCurrency(lead.estimated_value||0)}</div></div>
+    </div>
+    <div style="background:var(--bg);border-radius:10px;padding:14px;margin-bottom:12px">
+      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px">
+        <span style="font-weight:600">AI Lead Score</span>
+        ${scoreBadge(lead.score||0)}
+      </div>
+      <div class="score-bar" style="height:10px"><div class="score-bar-fill" style="width:${lead.score||0}%;background:${lead.score_color||'#eab308'}"></div></div>
+      <div style="margin-top:10px;font-size:.85rem"><strong>Conversion Probability:</strong> ${((lead.conversion_probability||0)*100).toFixed(1)}%</div>
+      ${ai.next_best_action ? `<div style="margin-top:6px;font-size:.85rem;color:var(--primary)">→ Next Action: ${ai.next_best_action}</div>` : ''}
+    </div>
+    <div style="display:flex;gap:10px">
+      <button class="btn btn-primary btn-sm" onclick="advanceStage('${id}');closeModal('lead-detail-modal')">Advance Stage</button>
+      <button class="btn btn-secondary btn-sm" onclick="logActivity('${id}')">Log Activity</button>
+    </div>`;
+}
+
+async function saveLead() {
+  const data = {
+    name: document.getElementById('l-name').value,
+    email: document.getElementById('l-email').value,
+    company: document.getElementById('l-company').value,
+    phone: document.getElementById('l-phone').value,
+    source: document.getElementById('l-source').value,
+    estimated_value: parseFloat(document.getElementById('l-value').value)||0,
+    engagement_score: parseInt(document.getElementById('l-engagement').value)||50,
+    company_size: parseInt(document.getElementById('l-company-size').value)||10,
+  };
+  try {
+    const result = await apiFetch('/leads', { method:'POST', body:data });
+    showToast(`Lead scored: ${result.score_category} (${result.score})`, 'success');
+    closeModal('add-lead-modal');
+    await loadLeads();
+  } catch(err) { showToast('Failed: ' + err.message, 'error'); }
+}
+
+async function advanceStage(id) {
+  const lead = allLeads.find(l=>l.id===id);
+  const stages = ['new','contacted','qualified','proposal','negotiation','converted','lost'];
+  const curr = stages.indexOf(lead?.stage||'new');
+  const next = stages[Math.min(curr+1, stages.length-2)];
+  try {
+    await apiFetch(`/leads/${id}/stage`, { method:'POST', body:{stage:next} });
+    showToast(`Moved to: ${capitalize(next)}`, 'success');
+    await loadLeads();
+  } catch(err) { showToast('Failed: ' + err.message, 'error'); }
+}
+
+async function bulkScore() {
+  showToast('Re-scoring all leads...', 'info');
+  try {
+    const r = await apiFetch('/leads/bulk-score', { method:'POST' });
+    showToast(`${r.updated} leads re-scored!`, 'success');
+    await loadLeads();
+  } catch(err) { showToast('Failed: ' + err.message, 'error'); }
+}
+
+async function trainModel() {
+  showToast('Training ML lead scoring model...', 'info');
+  try {
+    const r = await apiFetch('/ml/train/lead-scoring', { method:'POST' });
+    showToast(`Model trained! AUC: ${r.metrics?.roc_auc}`, 'success');
+  } catch(err) { showToast('Training failed: ' + err.message, 'error'); }
+}
+</script>
+</body>
+</html>

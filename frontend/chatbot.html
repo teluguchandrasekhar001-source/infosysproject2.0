@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Assistant – SalesGenieAI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+.chat-layout { display:flex; gap:20px; height:calc(100vh - var(--topbar-h) - 48px); }
+.chat-sidebar { width:260px; flex-shrink:0; display:flex; flex-direction:column; gap:12px; }
+.chat-main { flex:1; display:flex; flex-direction:column; background:white; border-radius:var(--radius); border:1px solid var(--border); overflow:hidden; }
+.chat-header { padding:16px 20px; border-bottom:1px solid var(--border); display:flex; align-items:center; gap:12px; }
+.chat-avatar { width:40px; height:40px; border-radius:10px; background:linear-gradient(135deg,var(--primary),var(--primary-dark)); display:flex; align-items:center; justify-content:center; font-size:1.2rem; }
+.chat-messages { flex:1; overflow-y:auto; padding:20px; display:flex; flex-direction:column; gap:14px; }
+.msg { display:flex; gap:10px; max-width:85%; }
+.msg.user { flex-direction:row-reverse; align-self:flex-end; }
+.msg-bubble {
+  padding:12px 16px; border-radius:14px; font-size:.875rem; line-height:1.6;
+  max-width:100%;
+}
+.msg.ai .msg-bubble   { background:var(--bg); border:1px solid var(--border); border-radius:2px 14px 14px 14px; }
+.msg.user .msg-bubble { background:var(--primary); color:white; border-radius:14px 2px 14px 14px; }
+.msg-avatar { width:32px; height:32px; border-radius:8px; background:linear-gradient(135deg,var(--primary),var(--primary-dark)); display:flex; align-items:center; justify-content:center; font-size:.9rem; flex-shrink:0; }
+.msg-avatar.user { background:var(--dark-3); }
+.chat-input-area { padding:16px 20px; border-top:1px solid var(--border); display:flex; gap:10px; align-items:flex-end; }
+.chat-input-wrap { flex:1; background:var(--bg); border:1px solid var(--border); border-radius:10px; display:flex; align-items:center; gap:8px; padding:8px 14px; }
+.chat-input { flex:1; border:none; background:none; outline:none; font-size:.875rem; resize:none; max-height:120px; font-family:inherit; }
+.typing-dots { display:flex; gap:4px; }
+.typing-dots span { width:6px; height:6px; border-radius:50%; background:var(--muted); animation:bounce .8s infinite; }
+.typing-dots span:nth-child(2) { animation-delay:.16s; }
+.typing-dots span:nth-child(3) { animation-delay:.32s; }
+@keyframes bounce { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-6px)} }
+.suggestion-chip {
+  display:inline-flex; align-items:center; padding:8px 14px;
+  background:white; border:1px solid var(--border); border-radius:20px;
+  font-size:.8rem; cursor:pointer; transition:var(--transition); white-space:nowrap;
+}
+.suggestion-chip:hover { background:var(--primary); color:white; border-color:var(--primary); }
+.suggestions-scroll { display:flex; flex-wrap:wrap; gap:8px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/layout.js"></script>
+<script>
+const SUGGESTIONS = [
+  "Show this month's sales revenue",
+  "Who are the top 5 customers?",
+  "Which customers may leave?",
+  "Predict next month revenue",
+  "What is our conversion rate?",
+  "Which product should we promote?",
+  "Generate a sales performance summary",
+  "Show at-risk customers",
+  "What are our top performing products?",
+  "How is sales team performing?",
+  "Create a business insight report",
+  "What are the biggest opportunities?",
+];
+
+let messages = [];
+let isTyping = false;
+
+document.addEventListener('DOMContentLoaded', () => {
+  requireAuth();
+  Layout.render('app', 'AI Assistant', 'Ask anything about your sales data');
+  const content = document.getElementById('page-content');
+  content.style.padding = '16px';
+  content.innerHTML = `
+    <div class="chat-layout">
+      <!-- Sidebar -->
+      <div class="chat-sidebar">
+        <div class="card">
+          <div class="card-header"><div class="card-title">🤖 AI Capabilities</div></div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${[
+              ['📊','Sales Analysis','Revenue, growth, trends'],
+              ['🎯','Lead Intelligence','Scoring, pipeline'],
+              ['👥','Customer Insights','360°, segments, CLV'],
+              ['🔮','Forecasting','Next month, quarter'],
+              ['⚠️','Churn Detection','At-risk customers'],
+              ['📧','Email Generation','Personalized campaigns'],
+              ['💡','Business Strategy','Recommendations'],
+            ].map(([i,t,d])=>`<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--border)"><span style="font-size:1rem">${i}</span><div><div style="font-size:.8rem;font-weight:600">${t}</div><div style="font-size:.72rem;color:var(--muted)">${d}</div></div></div>`).join('')}
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Quick Actions</div></div>
+          <div style="display:flex;flex-direction:column;gap:6px">
+            <button class="btn btn-secondary btn-sm" onclick="clearChat()">🗑 Clear Chat</button>
+            <button class="btn btn-secondary btn-sm" onclick="askQuestion('Generate business insights')">💡 Business Insights</button>
+            <button class="btn btn-secondary btn-sm" onclick="askQuestion('Show sales performance analysis')">📊 Performance Report</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chat Main -->
+      <div class="chat-main">
+        <div class="chat-header">
+          <div class="chat-avatar">🧞</div>
+          <div>
+            <div style="font-weight:700">SalesGenieAI Assistant</div>
+            <div style="font-size:.75rem;color:#22c55e">🟢 Powered by Google Gemini</div>
+          </div>
+          <div style="margin-left:auto;font-size:.8rem;color:var(--muted)">Ask me anything about your business</div>
+        </div>
+
+        <div class="chat-messages" id="chat-messages">
+          <!-- Welcome Message -->
+          <div class="msg ai">
+            <div class="msg-avatar">🧞</div>
+            <div>
+              <div class="msg-bubble">
+                <strong>Hello! I'm SalesGenieAI</strong> 👋<br><br>
+                I'm your AI Sales Analyst powered by Google Gemini. I can analyze your sales data, predict revenue, identify at-risk customers, score leads, and generate personalized communication.<br><br>
+                What would you like to explore today?
+              </div>
+              <div class="suggestions-scroll" style="margin-top:10px">
+                ${SUGGESTIONS.slice(0,6).map(s=>`<button class="suggestion-chip" onclick="askQuestion('${s}')">${s}</button>`).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chat-input-area">
+          <div class="chat-input-wrap">
+            <textarea class="chat-input" id="chat-input" placeholder="Ask anything: 'Show this month's sales', 'Which customers may leave?'..." rows="1" onkeydown="handleKey(event)" oninput="autoResize(this)"></textarea>
+          </div>
+          <button class="btn btn-primary" onclick="sendMessage()" id="send-btn" style="padding:10px 18px">
+            <span id="send-icon">➤</span>
+          </button>
+        </div>
+      </div>
+    </div>`;
+});
+
+function autoResize(el) {
+  el.style.height = 'auto';
+  el.style.height = Math.min(el.scrollHeight, 120) + 'px';
+}
+
+function handleKey(e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+}
+
+async function askQuestion(question) {
+  document.getElementById('chat-input').value = question;
+  await sendMessage();
+}
+
+async function sendMessage() {
+  const input = document.getElementById('chat-input');
+  const message = input.value.trim();
+  if (!message || isTyping) return;
+
+  input.value = ''; input.style.height = 'auto';
+  appendMessage('user', message);
+  showTyping();
+
+  try {
+    const data = await apiFetch('/chat', { method:'POST', body:{ message } });
+    hideTyping();
+    appendMessage('ai', data?.response || 'No response received.');
+  } catch(err) {
+    hideTyping();
+    appendMessage('ai', `❌ Error: ${err.message}. Please check your API configuration.`);
+  }
+}
+
+function appendMessage(role, text) {
+  const container = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+
+  // Format markdown-like responses
+  const formatted = text
+    .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+    .replace(/\*(.*?)\*/g, '<em>$1</em>')
+    .replace(/`(.*?)`/g, '<code style="background:#f1f5f9;padding:2px 5px;border-radius:4px;font-family:monospace">$1</code>')
+    .replace(/\n/g, '<br>');
+
+  div.innerHTML = role === 'user'
+    ? `<div class="msg-avatar user">👤</div><div class="msg-bubble">${formatted}</div>`
+    : `<div class="msg-avatar">🧞</div><div><div class="msg-bubble">${formatted}</div>
+       <div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px">
+         ${SUGGESTIONS.slice(Math.floor(Math.random()*6), Math.floor(Math.random()*6)+3).map(s=>`<button class="suggestion-chip" onclick="askQuestion('${s}')">${s}</button>`).join('')}
+       </div></div>`;
+
+  messages.push({ role, text });
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function showTyping() {
+  isTyping = true;
+  document.getElementById('send-icon').innerHTML = '<span class="spinner" style="width:16px;height:16px"></span>';
+  const container = document.getElementById('chat-messages');
+  const div = document.createElement('div');
+  div.className = 'msg ai'; div.id = 'typing-indicator';
+  div.innerHTML = `<div class="msg-avatar">🧞</div><div class="msg-bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div>`;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+}
+
+function hideTyping() {
+  isTyping = false;
+  document.getElementById('send-icon').textContent = '➤';
+  document.getElementById('typing-indicator')?.remove();
+}
+
+function clearChat() {
+  messages = [];
+  const container = document.getElementById('chat-messages');
+  container.innerHTML = `<div class="msg ai">
+    <div class="msg-avatar">🧞</div>
+    <div><div class="msg-bubble">Chat cleared. How can I help you today?</div></div>
+  </div>`;
+}
+</script>
+</body>
+</html>

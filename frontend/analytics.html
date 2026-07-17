@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Analytics – SalesGenieAI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="app"></div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/layout.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  requireAuth();
+  Layout.render('app', 'Analytics', 'Deep sales intelligence and forecasting');
+  const content = document.getElementById('page-content');
+  content.innerHTML = `
+    <div class="page-header">
+      <div class="page-header-left"><h1>Sales Analytics</h1><p>Revenue analysis, forecasting, and performance metrics</p></div>
+      <div class="page-header-actions">
+        <button class="btn btn-secondary" onclick="runForecast()">🔮 Run Forecast</button>
+        <button class="btn btn-primary" onclick="window.location.href='reports.html'">📋 Export Report</button>
+      </div>
+    </div>
+
+    <!-- Revenue KPIs -->
+    <div class="stats-grid" id="rev-kpis"></div>
+
+    <!-- Tab navigation -->
+    <div style="display:flex;gap:4px;background:var(--bg);border-radius:10px;padding:4px;margin-bottom:20px;width:fit-content">
+      ${['Revenue','Products','Customers','Forecast','Conversion'].map((t,i)=>`<button class="tab-btn ${i===0?'active':''}" onclick="switchTab(${i},'${t.toLowerCase()}')" style="padding:8px 18px;border-radius:7px;font-size:.875rem;border:none;cursor:pointer;transition:all .2s;${i===0?'background:white;box-shadow:var(--shadow);font-weight:600':'color:var(--muted)'}">${t}</button>`).join('')}
+    </div>
+
+    <!-- Revenue Tab -->
+    <div id="tab-revenue">
+      <div class="grid-2-1" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header">
+            <div><div class="card-title">Revenue Over Time</div></div>
+            <select id="period-select" class="form-control" style="width:auto;font-size:.8rem;padding:6px 10px" onchange="loadPeriodChart()">
+              <option value="monthly">Monthly</option><option value="weekly">Weekly</option>
+              <option value="daily">Daily</option><option value="quarterly">Quarterly</option>
+            </select>
+          </div>
+          <div class="chart-container" style="height:280px"><canvas id="rev-trend-chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Target Achievement</div></div>
+          <div id="targets-list"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Products Tab -->
+    <div id="tab-products" style="display:none">
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Revenue by Product</div></div>
+          <div class="chart-container" style="height:280px"><canvas id="products-bar-chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Product Revenue Share</div></div>
+          <div class="chart-container" style="height:280px"><canvas id="products-pie-chart"></canvas></div>
+        </div>
+      </div>
+      <div class="card"><div class="card-header"><div class="card-title">Product Performance Table</div></div>
+        <div class="table-wrap"><table>
+          <thead><tr><th>Product</th><th>Category</th><th>Revenue</th><th>Units Sold</th><th>Avg Price</th><th>Revenue Share</th></tr></thead>
+          <tbody id="products-table"></tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <!-- Customers Tab -->
+    <div id="tab-customers" style="display:none">
+      <div class="grid-2" style="margin-bottom:20px">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Customer Growth</div></div>
+          <div class="chart-container" style="height:260px"><canvas id="cust-growth-chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Churn Risk Report</div></div>
+          <div id="churn-list" style="max-height:280px;overflow-y:auto"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Forecast Tab -->
+    <div id="tab-forecast" style="display:none">
+      <div class="stats-grid" id="forecast-kpis"></div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header"><div class="card-title">📈 AI Revenue Forecast (90 Days)</div><span class="badge badge-purple">Prophet + XGBoost</span></div>
+        <div id="forecast-status" style="text-align:center;padding:40px;color:var(--muted)">Click "Run Forecast" to generate predictions.</div>
+        <div class="chart-container" style="height:300px;display:none" id="forecast-chart-wrap"><canvas id="forecast-chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Conversion Tab -->
+    <div id="tab-conversion" style="display:none">
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Conversion Funnel</div></div>
+          <div class="chart-container" style="height:280px"><canvas id="conv-funnel-chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Conversion Metrics</div></div>
+          <div id="conv-metrics"></div>
+        </div>
+      </div>
+    </div>`;
+
+  await loadAllAnalytics();
+});
+
+let activeTab = 'revenue';
+function switchTab(idx, name) {
+  activeTab = name;
+  document.querySelectorAll('[id^="tab-"]').forEach(t => t.style.display='none');
+  document.getElementById('tab-' + name).style.display = 'block';
+  document.querySelectorAll('.tab-btn').forEach((b,i) => {
+    b.style.background = i===idx?'white':'';
+    b.style.boxShadow = i===idx?'var(--shadow)':'';
+    b.style.fontWeight = i===idx?'600':'400';
+    b.style.color = i===idx?'var(--dark)':'var(--muted)';
+  });
+}
+
+async function loadAllAnalytics() {
+  try {
+    const [rev, products, cust, conv, growth] = await Promise.all([
+      apiFetch('/analytics/revenue'),
+      apiFetch('/analytics/products'),
+      apiFetch('/analytics/customers/overview'),
+      apiFetch('/analytics/conversion'),
+      apiFetch('/analytics/customers/growth'),
+    ]);
+
+    if (rev) {
+      renderRevKPIs(rev);
+      if (rev.monthly_trend) renderRevChart(rev.monthly_trend);
+    }
+    if (rev) renderTargets(rev);
+    if (products?.top_products) { renderProductsCharts(products); renderProductsTable(products.top_products); }
+    if (growth) renderGrowthChart(growth);
+    if (conv) renderConversion(conv);
+
+    loadChurnReport();
+  } catch(err) { showToast('Analytics load error: ' + err.message, 'error'); }
+}
+
+function renderRevKPIs(r) {
+  document.getElementById('rev-kpis').innerHTML = [
+    { icon:'💰', cls:'green',  val:fmtCurrency(r.total_revenue),   lbl:'Total Revenue' },
+    { icon:'📅', cls:'blue',   val:fmtCurrency(r.mtd_revenue),      lbl:'Month to Date' },
+    { icon:'📆', cls:'purple', val:fmtCurrency(r.ytd_revenue),      lbl:'Year to Date' },
+    { icon:'📈', cls:'orange', val:(r.growth_rate_30d||0)+'%',       lbl:'30-Day Growth' },
+    { icon:'🎯', cls:'cyan',   val:fmtCurrency(r.avg_transaction_value), lbl:'Avg Deal Size' },
+    { icon:'🔢', cls:'red',    val:fmtNumber(r.total_transactions), lbl:'Transactions' },
+  ].map(k=>`<div class="stat-card"><div class="stat-icon ${k.cls}">${k.icon}</div><div class="stat-info"><div class="stat-value">${k.val}</div><div class="stat-label">${k.lbl}</div></div></div>`).join('');
+}
+
+function renderRevChart(data) {
+  renderLineChart('rev-trend-chart', data.map(d=>d.month||d.period), [{ label:'Revenue', data:data.map(d=>d.revenue||0), borderColor:CHART_COLORS.primary, backgroundColor:CHART_COLORS.primaryA, fill:true, tension:.4 }], '$');
+}
+
+async function loadPeriodChart() {
+  const period = document.getElementById('period-select').value;
+  const data = await apiFetch('/analytics/revenue/period?period=' + period);
+  if (data?.data) renderRevChart(data.data.map(d=>({...d, month:d.period})));
+}
+
+function renderTargets(rev) {
+  const items = [
+    { label:'Monthly Target', actual:rev.mtd_revenue, target:rev.avg_daily_revenue*30*1.2 },
+    { label:'Quarterly Target', actual:rev.qtd_revenue, target:rev.qtd_revenue*1.15 },
+    { label:'Yearly Target', actual:rev.ytd_revenue, target:rev.ytd_revenue*1.10 },
+  ];
+  document.getElementById('targets-list').innerHTML = items.map(t => {
+    const pct = Math.min(Math.round((t.actual/Math.max(t.target,1))*100), 100);
+    const color = pct>=100?'#22c55e':pct>=80?'#eab308':'#ef4444';
+    return `<div style="margin-bottom:16px">
+      <div style="display:flex;justify-content:space-between;font-size:.85rem;margin-bottom:4px">
+        <span style="font-weight:600">${t.label}</span>
+        <span style="font-weight:700;color:${color}">${pct}%</span>
+      </div>
+      <div class="progress"><div class="progress-bar" style="width:${pct}%;background:${color}"></div></div>
+      <div style="font-size:.75rem;color:var(--muted);margin-top:2px">${fmtCurrency(t.actual)} of ${fmtCurrency(t.target)}</div>
+    </div>`;
+  }).join('');
+}
+
+function renderProductsCharts(products) {
+  const top = products.top_products.slice(0,6);
+  renderBarChart('products-bar-chart', top.map(p=>p.name?.slice(0,12)||p.product_id), [{ label:'Revenue', data:top.map(p=>p.revenue), backgroundColor:CHART_COLORS.palette.slice(0,6), borderRadius:6 }], '$');
+  renderDoughnutChart('products-pie-chart', top.map(p=>p.name?.slice(0,12)||p.product_id), top.map(p=>p.revenue_share), CHART_COLORS.palette.slice(0,6));
+}
+
+function renderProductsTable(products) {
+  document.getElementById('products-table').innerHTML = products.map(p=>`
+    <tr>
+      <td style="font-weight:600">${p.name||p.product_id}</td>
+      <td><span class="badge badge-blue">${p.category||'—'}</span></td>
+      <td style="font-weight:700">${fmtCurrency(p.revenue)}</td>
+      <td>${fmtNumber(p.units_sold)}</td>
+      <td>${fmtCurrency(p.avg_price)}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div class="score-bar" style="width:80px"><div class="score-bar-fill" style="width:${p.revenue_share}%;background:var(--primary)"></div></div>
+          <span style="font-size:.8rem">${p.revenue_share}%</span>
+        </div>
+      </td>
+    </tr>`).join('');
+}
+
+function renderGrowthChart(data) {
+  renderLineChart('cust-growth-chart', data.map(d=>d.month), [{ label:'New Customers', data:data.map(d=>d.new_customers), borderColor:CHART_COLORS.success, backgroundColor:CHART_COLORS.successA, fill:true, tension:.4 }]);
+}
+
+function renderConversion(conv) {
+  const funnel = conv.funnel || {};
+  renderBarChart('conv-funnel-chart',Object.keys(funnel),[{ label:'Leads', data:Object.values(funnel), backgroundColor:CHART_COLORS.palette.slice(0,6), borderRadius:6 }]);
+  document.getElementById('conv-metrics').innerHTML = [
+    ['Contact Rate', conv.contact_rate],['Qualification Rate', conv.qualification_rate],
+    ['Conversion Rate', conv.conversion_rate],['Win Rate', conv.win_rate],
+  ].map(([l,v])=>`<div style="display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted)">${l}</span><span style="font-weight:700;color:var(--primary)">${fmtPct(v)}</span></div>`).join('');
+}
+
+async function loadChurnReport() {
+  const data = await apiFetch('/analytics/customers/churn?limit=10').catch(()=>null);
+  if (!data?.customers?.length) { document.getElementById('churn-list').innerHTML = '<p style="color:var(--muted);padding:16px">No at-risk customers detected or model not trained.</p>'; return; }
+  document.getElementById('churn-list').innerHTML = data.customers.slice(0,8).map(c=>`
+    <div style="display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--border)">
+      <div style="flex:1"><div style="font-weight:600;font-size:.875rem">${c.name||'—'}</div><div style="font-size:.75rem;color:var(--muted)">${c.email||''}</div></div>
+      ${riskBadge(c.risk_level||'Medium')}
+      <span style="font-weight:700;color:${c.color||'#f97316'}">${c.churn_probability||0}%</span>
+    </div>`).join('');
+}
+
+async function runForecast() {
+  document.getElementById('tab-forecast').style.display='block';
+  switchTab(3,'forecast');
+  document.getElementById('forecast-status').innerHTML = `<div class="spinner" style="margin:0 auto 12px"></div>Running AI forecast models (Prophet + XGBoost)...`;
+  try {
+    const data = await apiFetch('/ml/forecast', { method:'POST' });
+    if (data?.error) { document.getElementById('forecast-status').textContent = data.error; return; }
+    const summary = data.business_summary || {};
+    document.getElementById('forecast-kpis').innerHTML = [
+      { icon:'📅', cls:'blue',   val:fmtCurrency(summary.next_month?.total_revenue||0),   lbl:'Next Month Forecast' },
+      { icon:'📆', cls:'purple', val:fmtCurrency(summary.next_quarter?.total_revenue||0),  lbl:'Next Quarter Forecast' },
+      { icon:'🗓', cls:'green',  val:fmtCurrency(summary.next_year?.total_revenue||0),     lbl:'Next Year Forecast' },
+    ].map(k=>`<div class="stat-card"><div class="stat-icon ${k.cls}">${k.icon}</div><div class="stat-info"><div class="stat-value">${k.val}</div><div class="stat-label">${k.lbl}</div></div></div>`).join('');
+
+    const fc = data.forecasts?.next_90_days?.forecast || [];
+    if (fc.length) {
+      document.getElementById('forecast-status').style.display = 'none';
+      document.getElementById('forecast-chart-wrap').style.display = 'block';
+      renderLineChart('forecast-chart', fc.map(d=>String(d.ds).slice(0,10)), [{
+        label:'Forecasted Revenue', data:fc.map(d=>d.yhat||0),
+        borderColor:CHART_COLORS.primary, backgroundColor:CHART_COLORS.primaryA, fill:true, tension:.4,
+      }], '$');
+    } else {
+      document.getElementById('forecast-status').textContent = 'Forecast generated. Upload more sales data for chart view.';
+    }
+  } catch(err) { document.getElementById('forecast-status').textContent = 'Forecast failed: ' + err.message; }
+}
+</script>
+</body>
+</html>

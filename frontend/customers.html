@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customers – SalesGenieAI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="app"></div>
+
+<!-- Customer Detail Modal -->
+<div class="modal-overlay" id="customer-modal">
+  <div class="modal" style="max-width:700px">
+    <div class="modal-header">
+      <div class="modal-title">Customer 360°</div>
+      <button class="modal-close" onclick="closeModal('customer-modal')">✕</button>
+    </div>
+    <div class="modal-body" id="customer-detail-body">Loading...</div>
+  </div>
+</div>
+
+<!-- Add Customer Modal -->
+<div class="modal-overlay" id="add-customer-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Add New Customer</div>
+      <button class="modal-close" onclick="closeModal('add-customer-modal')">✕</button>
+    </div>
+    <div class="modal-body">
+      <form id="add-customer-form">
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Full Name *</label><input class="form-control" id="c-name" required></div>
+          <div class="form-group"><label class="form-label">Email *</label><input type="email" class="form-control" id="c-email" required></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Phone</label><input class="form-control" id="c-phone"></div>
+          <div class="form-group"><label class="form-label">Company</label><input class="form-control" id="c-company"></div>
+        </div>
+        <div class="form-row">
+          <div class="form-group"><label class="form-label">Industry</label><input class="form-control" id="c-industry"></div>
+          <div class="form-group"><label class="form-label">Total Revenue ($)</label><input type="number" class="form-control" id="c-revenue" value="0"></div>
+        </div>
+        <div class="form-group"><label class="form-label">Notes</label><textarea class="form-control" id="c-notes" rows="3"></textarea></div>
+      </form>
+    </div>
+    <div class="modal-footer">
+      <button class="btn btn-secondary" onclick="closeModal('add-customer-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCustomer()">Save Customer</button>
+    </div>
+  </div>
+</div>
+
+<script src="assets/js/app.js"></script>
+<script src="assets/js/layout.js"></script>
+<script>
+let allCustomers = [];
+let currentFilter = 'all';
+
+document.addEventListener('DOMContentLoaded', async () => {
+  requireAuth();
+  Layout.render('app', 'Customers', 'Manage and analyze your customer base');
+  const content = document.getElementById('page-content');
+  content.innerHTML = `
+    <div class="page-header">
+      <div class="page-header-left">
+        <h1>Customer Management</h1>
+        <p>Customer 360° profiles, segmentation, and AI insights</p>
+      </div>
+      <div class="page-header-actions">
+        <button class="btn btn-secondary" onclick="bulkSegment()">🔄 Re-Segment All</button>
+        <button class="btn btn-primary" onclick="openModal('add-customer-modal')">+ Add Customer</button>
+      </div>
+    </div>
+
+    <div class="stats-grid" id="cust-stats"></div>
+
+    <!-- Filters + Search -->
+    <div class="card" style="margin-bottom:20px">
+      <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <input type="text" id="search-input" class="form-control" style="max-width:280px" placeholder="🔍 Search by name, email, company...">
+        <div style="display:flex;gap:8px;flex-wrap:wrap" id="segment-filters">
+          <button class="btn btn-primary btn-sm" onclick="filterSegment('all')">All</button>
+        </div>
+        <div style="margin-left:auto">
+          <select id="sort-select" class="form-control" style="width:auto;font-size:.8rem">
+            <option value="revenue">Sort: Revenue ↓</option>
+            <option value="name">Sort: Name A-Z</option>
+            <option value="orders">Sort: Orders ↓</option>
+            <option value="health">Sort: Health ↓</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Customer Table -->
+    <div class="card">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Customer</th><th>Segment</th><th>Revenue</th>
+              <th>Orders</th><th>Health</th><th>CLV</th><th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="customers-table"><tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted)"><div class="spinner" style="margin:0 auto 8px"></div>Loading customers...</td></tr></tbody>
+        </table>
+      </div>
+      <div id="customers-pagination" style="display:flex;justify-content:space-between;align-items:center;padding-top:16px;font-size:.8rem;color:var(--muted)"></div>
+    </div>`;
+
+  await loadCustomers();
+  document.getElementById('search-input').addEventListener('input', debounce(renderTable, 300));
+  document.getElementById('sort-select').addEventListener('change', renderTable);
+});
+
+async function loadCustomers() {
+  try {
+    const [custs, stats] = await Promise.all([
+      apiFetch('/customers?limit=500'),
+      apiFetch('/customers/stats')
+    ]);
+    allCustomers = custs || [];
+    if (stats) renderStats(stats);
+    renderSegmentFilters();
+    renderTable();
+  } catch (err) { showToast('Failed to load customers', 'error'); }
+}
+
+function renderStats(s) {
+  document.getElementById('cust-stats').innerHTML = [
+    { icon:'👥', cls:'blue',   val:fmtNumber(s.total),          lbl:'Total Customers' },
+    { icon:'✨', cls:'green',  val:fmtNumber(s.new_this_month), lbl:'New This Month' },
+    { icon:'🔄', cls:'purple', val:fmtNumber(s.returning_customers), lbl:'Returning' },
+    { icon:'⭐', cls:'orange', val:fmtNumber(s.vip_count),      lbl:'VIP Customers' },
+    { icon:'⚠️', cls:'red',    val:fmtNumber(s.at_risk_count),  lbl:'At Risk' },
+  ].map(k => `<div class="stat-card"><div class="stat-icon ${k.cls}">${k.icon}</div><div class="stat-info"><div class="stat-value">${k.val}</div><div class="stat-label">${k.lbl}</div></div></div>`).join('');
+}
+
+function renderSegmentFilters() {
+  const segs = [...new Set(allCustomers.map(c => c.segment).filter(Boolean))];
+  const container = document.getElementById('segment-filters');
+  container.innerHTML = `<button class="btn ${currentFilter==='all'?'btn-primary':'btn-secondary'} btn-sm" onclick="filterSegment('all')">All (${allCustomers.length})</button>` +
+    segs.map(s => {
+      const count = allCustomers.filter(c => c.segment === s).length;
+      return `<button class="btn ${currentFilter===s?'btn-primary':'btn-secondary'} btn-sm" onclick="filterSegment('${s}')">${s} (${count})</button>`;
+    }).join('');
+}
+
+function filterSegment(seg) {
+  currentFilter = seg;
+  renderSegmentFilters();
+  renderTable();
+}
+
+function renderTable() {
+  const search = document.getElementById('search-input').value.toLowerCase();
+  const sort = document.getElementById('sort-select').value;
+  let data = allCustomers
+    .filter(c => currentFilter === 'all' || c.segment === currentFilter)
+    .filter(c => !search || [c.name,c.email,c.company].some(f => (f||'').toLowerCase().includes(search)));
+
+  if (sort === 'revenue') data.sort((a,b) => (b.total_revenue||0)-(a.total_revenue||0));
+  else if (sort === 'name') data.sort((a,b) => (a.name||'').localeCompare(b.name||''));
+  else if (sort === 'orders') data.sort((a,b) => (b.total_orders||0)-(a.total_orders||0));
+  else if (sort === 'health') data.sort((a,b) => (b.health_score||0)-(a.health_score||0));
+
+  const tbody = document.getElementById('customers-table');
+  if (!data.length) { tbody.innerHTML = `<tr><td colspan="7" style="text-align:center;padding:40px;color:var(--muted)">No customers found</td></tr>`; return; }
+  tbody.innerHTML = data.slice(0,50).map(c => {
+    const hs = c.health_score || 0;
+    const hsColor = hs>=80?'#22c55e':hs>=60?'#eab308':hs>=40?'#f97316':'#ef4444';
+    return `<tr>
+      <td>
+        <div style="display:flex;align-items:center;gap:10px">
+          <div style="width:34px;height:34px;border-radius:50%;background:var(--primary);color:white;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.85rem;flex-shrink:0">${(c.name||'?')[0].toUpperCase()}</div>
+          <div><div style="font-weight:600">${c.name||'—'}</div><div style="font-size:.75rem;color:var(--muted)">${c.email||''}</div></div>
+        </div>
+      </td>
+      <td>${segmentBadge(c.segment||'Regular')}</td>
+      <td style="font-weight:600">${fmtCurrency(c.total_revenue)}</td>
+      <td>${fmtNumber(c.total_orders||0)}</td>
+      <td>
+        <div style="display:flex;align-items:center;gap:6px">
+          <div style="width:50px"><div class="score-bar"><div class="score-bar-fill" style="width:${hs}%;background:${hsColor}"></div></div></div>
+          <span style="font-size:.8rem;font-weight:600;color:${hsColor}">${hs}</span>
+        </div>
+      </td>
+      <td style="font-size:.875rem">${fmtCurrency(c.clv?.adjusted_clv||c.total_revenue||0)}</td>
+      <td>
+        <div style="display:flex;gap:6px">
+          <button class="btn btn-secondary btn-sm" onclick="viewCustomer360('${c.id}')">360°</button>
+          <button class="btn btn-primary btn-sm" onclick="sendEmail('${c.id}')">📧</button>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+  document.getElementById('customers-pagination').textContent = `Showing ${Math.min(data.length,50)} of ${data.length} customers`;
+}
+
+async function viewCustomer360(id) {
+  openModal('customer-modal');
+  document.getElementById('customer-detail-body').innerHTML = `<div style="text-align:center;padding:40px"><div class="spinner" style="margin:0 auto 12px"></div>Loading 360° profile...</div>`;
+  try {
+    const data = await apiFetch(`/customers/${id}/360`);
+    const p = data.profile || {};
+    const h = data.health || {};
+    const churn = data.churn_prediction || {};
+    const clv = data.clv || {};
+    const ai = data.ai_analysis || {};
+    document.getElementById('customer-detail-body').innerHTML = `
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px">
+        <div>
+          <h3 style="font-size:1.1rem;margin-bottom:4px">${p.name||'—'}</h3>
+          <p style="color:var(--muted);font-size:.85rem">${p.company||''} · ${p.industry||''}</p>
+          <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap">
+            ${segmentBadge(p.segment||'Regular')}
+            <span class="badge" style="background:${h.health_color||'#22c55e'}20;color:${h.health_color||'#22c55e'}">${h.health_label||'Good'} (${h.health_score||0})</span>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+          <div style="background:var(--bg);border-radius:8px;padding:12px"><div style="font-size:.75rem;color:var(--muted)">Total Revenue</div><div style="font-weight:700;font-size:1rem">${fmtCurrency(p.total_revenue)}</div></div>
+          <div style="background:var(--bg);border-radius:8px;padding:12px"><div style="font-size:.75rem;color:var(--muted)">Orders</div><div style="font-weight:700;font-size:1rem">${p.total_orders||0}</div></div>
+          <div style="background:var(--bg);border-radius:8px;padding:12px"><div style="font-size:.75rem;color:var(--muted)">CLV (12m)</div><div style="font-weight:700;font-size:1rem">${fmtCurrency(clv.predicted_12m_clv||0)}</div></div>
+          <div style="background:${churn.color||'#22c55e'}15;border-radius:8px;padding:12px"><div style="font-size:.75rem;color:var(--muted)">Churn Risk</div><div style="font-weight:700;font-size:1rem;color:${churn.color||'#22c55e'}">${churn.churn_probability||0}%</div></div>
+        </div>
+      </div>
+      <div style="background:var(--bg);border-radius:10px;padding:16px;margin-bottom:12px">
+        <div style="font-weight:600;margin-bottom:6px">🤖 AI Analysis</div>
+        <p style="font-size:.875rem;color:var(--dark-2)">${ai.summary||'AI analysis not available.'}</p>
+        ${(ai.recommendations||[]).slice(0,3).map(r=>`<div style="font-size:.8rem;margin-top:4px;color:var(--primary)">→ ${r}</div>`).join('')}
+      </div>
+      <div style="background:${churn.churn_probability>=60?'#fef2f2':'#f0fdf4'};border-radius:10px;padding:12px;font-size:.85rem">
+        <strong>Retention Strategy:</strong> ${churn.retention_strategy||'Continue standard engagement.'}
+      </div>
+      <div style="margin-top:14px;display:flex;gap:10px">
+        <button class="btn btn-primary btn-sm" onclick="sendEmail('${id}');closeModal('customer-modal')">📧 Send Email</button>
+        <button class="btn btn-secondary btn-sm" onclick="sendWhatsApp('${id}');closeModal('customer-modal')">💬 WhatsApp</button>
+      </div>`;
+  } catch(err) { document.getElementById('customer-detail-body').innerHTML = `<p style="color:var(--danger)">Error: ${err.message}</p>`; }
+}
+
+async function saveCustomer() {
+  const data = {
+    name: document.getElementById('c-name').value,
+    email: document.getElementById('c-email').value,
+    phone: document.getElementById('c-phone').value,
+    company: document.getElementById('c-company').value,
+    industry: document.getElementById('c-industry').value,
+    total_revenue: parseFloat(document.getElementById('c-revenue').value)||0,
+    notes: document.getElementById('c-notes').value,
+  };
+  try {
+    await apiFetch('/customers', { method:'POST', body:data });
+    showToast('Customer added successfully!', 'success');
+    closeModal('add-customer-modal');
+    await loadCustomers();
+  } catch(err) { showToast('Failed: ' + err.message, 'error'); }
+}
+
+async function bulkSegment() {
+  showToast('Re-segmenting all customers...', 'info');
+  try {
+    const r = await apiFetch('/customers/bulk-segment', { method:'POST' });
+    showToast(`${r.updated} customers re-segmented!`, 'success');
+    await loadCustomers();
+  } catch(err) { showToast('Failed: ' + err.message, 'error'); }
+}
+
+function sendEmail(id) { window.location.href = `communication.html?customer=${id}&type=email`; }
+function sendWhatsApp(id) { window.location.href = `communication.html?customer=${id}&type=whatsapp`; }
+function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(()=>fn(...a), ms); }; }
+</script>
+</body>
+</html>

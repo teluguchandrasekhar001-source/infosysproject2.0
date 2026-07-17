@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard – SalesGenieAI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="assets/js/app.js"></script>
+<script src="assets/js/layout.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  requireAuth();
+  Layout.render('app', 'Dashboard', 'Welcome back — here\'s your business overview');
+
+  const content = document.getElementById('page-content');
+  content.innerHTML = `
+    <!-- KPI Stats -->
+    <div class="stats-grid" id="kpi-grid">
+      ${[...Array(6)].map(()=>`<div class="stat-card"><div class="skeleton" style="width:48px;height:48px;border-radius:10px"></div><div style="flex:1"><div class="skeleton" style="height:28px;width:80px;margin-bottom:8px;border-radius:4px"></div><div class="skeleton" style="height:14px;width:120px;border-radius:4px"></div></div></div>`).join('')}
+    </div>
+
+    <!-- Charts Row 1 -->
+    <div class="grid-2-1" style="margin-bottom:20px">
+      <div class="card">
+        <div class="card-header">
+          <div><div class="card-title">Revenue Trend</div><div class="card-subtitle">Last 12 months</div></div>
+          <select id="trend-period" class="form-control" style="width:auto;padding:6px 10px;font-size:.8rem">
+            <option value="monthly">Monthly</option>
+            <option value="weekly">Weekly</option>
+            <option value="daily">Daily</option>
+          </select>
+        </div>
+        <div class="chart-container" style="height:260px"><canvas id="revenue-chart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Customer Segments</div></div>
+        <div class="chart-container" style="height:260px"><canvas id="segment-chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Charts Row 2 -->
+    <div class="grid-2" style="margin-bottom:20px">
+      <div class="card">
+        <div class="card-header"><div class="card-title">Lead Pipeline</div><div class="card-subtitle">Conversion funnel</div></div>
+        <div class="chart-container" style="height:220px"><canvas id="funnel-chart"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-title">Top Products</div><div class="card-subtitle">By revenue</div></div>
+        <div class="chart-container" style="height:220px"><canvas id="product-chart"></canvas></div>
+      </div>
+    </div>
+
+    <!-- Bottom Row -->
+    <div class="grid-2">
+      <!-- Top Customers -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">🏆 Top Customers</div>
+          <a href="customers.html" class="btn btn-secondary btn-sm">View All</a>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Customer</th><th>Segment</th><th>Revenue</th><th>Health</th></tr></thead>
+            <tbody id="top-customers-table"><tr><td colspan="4" style="text-align:center;color:var(--muted)">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+      <!-- AI Insights -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">🤖 AI Business Insights</div>
+          <button class="btn btn-primary btn-sm" id="refresh-insights-btn">Refresh</button>
+        </div>
+        <div id="insights-container" style="min-height:200px">
+          <div style="text-align:center;padding:40px;color:var(--muted)">
+            <div class="spinner" style="margin:0 auto 12px"></div>
+            <div>Generating AI insights...</div>
+          </div>
+        </div>
+      </div>
+    </div>`;
+
+  await loadDashboard();
+
+  document.getElementById('trend-period').addEventListener('change', async (e) => {
+    const data = await apiFetch('/analytics/revenue/period?period=' + e.target.value);
+    if (data?.data) renderRevenueTrend(data.data);
+  });
+  document.getElementById('refresh-insights-btn').addEventListener('click', loadInsights);
+});
+
+async function loadDashboard() {
+  try {
+    const [dash, products, segments] = await Promise.all([
+      apiFetch('/dashboard'),
+      apiFetch('/analytics/products'),
+      apiFetch('/ml/segments'),
+    ]);
+
+    if (dash) {
+      renderKPIs(dash);
+      if (dash.revenue?.monthly_trend) renderRevenueTrend(dash.revenue.monthly_trend);
+      if (dash.leads?.by_stage) renderFunnel(dash.leads);
+    }
+    if (products?.top_products) renderProducts(products.top_products);
+    if (segments?.segments) renderSegments(segments.segments);
+
+    // Top customers
+    const custs = await apiFetch('/customers?limit=8');
+    if (custs) renderTopCustomers(custs);
+
+    loadInsights();
+  } catch (err) {
+    showToast('Failed to load dashboard data: ' + err.message, 'error');
+  }
+}
+
+function renderKPIs(dash) {
+  const rev = dash.revenue || {};
+  const custs = dash.customers || {};
+  const leads = dash.leads || {};
+  const pipe = dash.pipeline || {};
+
+  const kpis = [
+    { icon: '💰', cls: 'green',  val: fmtCurrency(rev.total_revenue),    lbl: 'Total Revenue',     change: `${rev.growth_rate_30d > 0 ? '↑' : '↓'} ${Math.abs(rev.growth_rate_30d || 0)}% vs last month`, up: rev.growth_rate_30d >= 0 },
+    { icon: '📅', cls: 'blue',   val: fmtCurrency(rev.mtd_revenue),       lbl: 'Month to Date',     change: `${rev.total_transactions || 0} transactions`,     up: true },
+    { icon: '👥', cls: 'purple', val: fmtNumber(custs.total),             lbl: 'Total Customers',   change: `+${custs.new_this_month || 0} this month`,         up: true },
+    { icon: '⭐', cls: 'orange', val: fmtNumber(custs.vip_count),         lbl: 'VIP Customers',     change: `${custs.at_risk_count || 0} at risk`,             up: false },
+    { icon: '🎯', cls: 'cyan',   val: fmtNumber(leads.open),              lbl: 'Open Leads',        change: `${leads.hot_leads || 0} hot leads`,               up: true },
+    { icon: '📊', cls: 'red',    val: fmtCurrency(pipe.total_pipeline_value), lbl: 'Pipeline Value', change: `${pipe.win_rate || 0}% win rate`,               up: true },
+  ];
+
+  document.getElementById('kpi-grid').innerHTML = kpis.map(k => `
+    <div class="stat-card">
+      <div class="stat-icon ${k.cls}">${k.icon}</div>
+      <div class="stat-info">
+        <div class="stat-value">${k.val}</div>
+        <div class="stat-label">${k.lbl}</div>
+        <div class="stat-change ${k.up ? 'up' : 'down'}">${k.change}</div>
+      </div>
+    </div>`).join('');
+}
+
+function renderRevenueTrend(data) {
+  const labels = data.map(d => d.month || d.week || d.date || d.period || '');
+  const values = data.map(d => d.revenue || 0);
+  renderLineChart('revenue-chart', labels, [{
+    label: 'Revenue', data: values,
+    borderColor: CHART_COLORS.primary, backgroundColor: CHART_COLORS.primaryA,
+    fill: true, tension: 0.4, pointRadius: 3,
+  }], '$');
+}
+
+function renderSegments(segs) {
+  const labels = Object.keys(segs);
+  const counts = labels.map(l => segs[l].count || 0);
+  const colors = labels.map(l => segs[l].color || '#6366f1');
+  renderDoughnutChart('segment-chart', labels, counts, colors);
+}
+
+function renderFunnel(leads) {
+  const stages = leads.by_stage || {};
+  const labels = Object.keys(stages);
+  const values = labels.map(s => stages[s]);
+  renderBarChart('funnel-chart', labels, [{
+    label: 'Leads', data: values,
+    backgroundColor: CHART_COLORS.palette.slice(0, labels.length),
+    borderRadius: 6,
+  }]);
+}
+
+function renderProducts(products) {
+  const labels = products.slice(0,6).map(p => p.name?.slice(0,15) || p.product_id);
+  const values = products.slice(0,6).map(p => p.revenue || 0);
+  renderBarChart('product-chart', labels, [{
+    label: 'Revenue', data: values,
+    backgroundColor: CHART_COLORS.primary, borderRadius: 6,
+  }], '$');
+}
+
+function renderTopCustomers(customers) {
+  const tbody = document.getElementById('top-customers-table');
+  const sorted = [...customers].sort((a,b) => (b.total_revenue||0) - (a.total_revenue||0)).slice(0,6);
+  tbody.innerHTML = sorted.map(c => `
+    <tr>
+      <td><div style="font-weight:600">${c.name||'—'}</div><div style="font-size:.75rem;color:var(--muted)">${c.company||''}</div></td>
+      <td>${segmentBadge(c.segment||'Regular')}</td>
+      <td style="font-weight:600">${fmtCurrency(c.total_revenue)}</td>
+      <td><span style="color:${c.health_color||'#22c55e'};font-weight:600">${c.health_label||'Good'}</span></td>
+    </tr>`).join('');
+}
+
+async function loadInsights() {
+  document.getElementById('insights-container').innerHTML = `<div style="text-align:center;padding:40px;color:var(--muted)"><div class="spinner" style="margin:0 auto 12px"></div>Generating AI insights...</div>`;
+  try {
+    const data = await apiFetch('/chat/insights');
+    if (!data?.insights) { document.getElementById('insights-container').innerHTML = '<p style="color:var(--muted);padding:20px">No insights available yet. Upload sales data first.</p>'; return; }
+    document.getElementById('insights-container').innerHTML = data.insights.slice(0,4).map(ins => `
+      <div style="padding:12px 0;border-bottom:1px solid var(--border)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+          <span class="badge badge-${ins.priority==='Critical'?'red':ins.priority==='High'?'orange':'blue'}">${ins.priority||'Medium'}</span>
+          <span style="font-size:.8rem;color:var(--muted)">${ins.confidence||0}% confidence</span>
+        </div>
+        <div style="font-size:.875rem;font-weight:600;margin-bottom:4px">${ins.what_happened||''}</div>
+        <div style="font-size:.8rem;color:var(--muted)">${ins.recommended_action||''}</div>
+      </div>`).join('');
+  } catch(err) {
+    document.getElementById('insights-container').innerHTML = '<p style="color:var(--muted);padding:20px">Unable to load insights. Check AI configuration.</p>';
+  }
+}
+</script>
+</body>
+</html>

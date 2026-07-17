@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reports – SalesGenieAI</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="assets/js/app.js"></script>
+<script src="assets/js/layout.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', async () => {
+  requireAuth();
+  Layout.render('app', 'Reports', 'Generate and download business reports');
+  const content = document.getElementById('page-content');
+  content.innerHTML = `
+    <div class="page-header">
+      <div class="page-header-left"><h1>Report Center</h1><p>Export sales, customer, and performance reports</p></div>
+    </div>
+
+    <!-- AI Report Generator -->
+    <div class="card" style="margin-bottom:24px">
+      <div class="card-header">
+        <div><div class="card-title">🤖 AI Report Generator</div><div class="card-subtitle">Gemini-powered narrative business reports</div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px;margin-bottom:16px">
+        <div class="form-group">
+          <label class="form-label">Report Period</label>
+          <select class="form-control" id="ai-report-period">
+            <option value="monthly">Monthly</option><option value="quarterly">Quarterly</option>
+            <option value="yearly">Yearly</option><option value="weekly">Weekly</option>
+          </select>
+        </div>
+        <div style="display:flex;align-items:flex-end">
+          <button class="btn btn-primary" onclick="generateAIReport()" style="width:100%;justify-content:center">🤖 Generate AI Report</button>
+        </div>
+      </div>
+      <div id="ai-report-output" style="display:none;background:var(--bg);border-radius:10px;padding:20px"></div>
+    </div>
+
+    <!-- Download Reports -->
+    <div class="grid-3" style="margin-bottom:24px">
+      ${[
+        { icon:'📄', title:'Full Report PDF', sub:'Revenue, customers, products, conversion funnel', type:'full', fmt:'pdf', color:'blue' },
+        { icon:'📊', title:'Sales Report PDF', sub:'Revenue trends, product performance, team metrics', type:'sales', fmt:'pdf', color:'green' },
+        { icon:'👥', title:'Customer Report PDF', sub:'Customer overview, top customers, retention', type:'customer', fmt:'pdf', color:'purple' },
+        { icon:'📗', title:'Excel Workbook', sub:'Multi-sheet Excel with all data tables', type:'full', fmt:'excel', color:'green' },
+        { icon:'📈', title:'Revenue CSV', sub:'Monthly revenue trend data', type:'revenue', fmt:'csv', color:'orange' },
+        { icon:'🏆', title:'Top Customers CSV', sub:'Customer rankings and metrics', type:'customers', fmt:'csv', color:'cyan' },
+      ].map(r=>`
+        <div class="card" style="display:flex;flex-direction:column">
+          <div style="font-size:2rem;margin-bottom:10px">${r.icon}</div>
+          <div style="font-weight:700;margin-bottom:4px">${r.title}</div>
+          <div style="font-size:.8rem;color:var(--muted);flex:1;margin-bottom:14px">${r.sub}</div>
+          <button class="btn btn-${r.color==='green'?'success':r.color==='blue'?'primary':r.color==='purple'?'primary':r.color==='orange'?'warning':'secondary'} btn-sm" onclick="downloadReport('${r.type}','${r.fmt}')">
+            ⬇ Download ${r.fmt.toUpperCase()}
+          </button>
+        </div>`).join('')}
+    </div>
+
+    <!-- ML Training Panel -->
+    <div class="card" style="margin-bottom:24px">
+      <div class="card-header"><div class="card-title">🧠 ML Model Training</div><div class="card-subtitle">Train AI models on your sales data</div></div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px">
+        ${[
+          { id:'lead', label:'Lead Scoring Model', desc:'XGBoost + LightGBM ensemble', icon:'🎯' },
+          { id:'churn', label:'Churn Prediction Model', desc:'Random Forest + XGBoost', icon:'⚠️' },
+          { id:'recommendations', label:'Recommendation Engine', desc:'Collaborative + Content-Based', icon:'💡' },
+        ].map(m=>`
+          <div style="background:var(--bg);border-radius:10px;padding:16px">
+            <div style="font-size:1.5rem;margin-bottom:6px">${m.icon}</div>
+            <div style="font-weight:600;margin-bottom:2px">${m.label}</div>
+            <div style="font-size:.78rem;color:var(--muted);margin-bottom:12px">${m.desc}</div>
+            <button class="btn btn-primary btn-sm" onclick="trainModel('${m.id}')">🚀 Train Now</button>
+            <div id="model-status-${m.id}" style="margin-top:8px;font-size:.75rem;color:var(--muted)"></div>
+          </div>`).join('')}
+      </div>
+    </div>
+
+    <!-- Data Upload -->
+    <div class="card" style="margin-bottom:24px">
+      <div class="card-header"><div class="card-title">📤 Data Upload</div><div class="card-subtitle">Import sales and customer data from CSV</div></div>
+      <div class="grid-2">
+        <div>
+          <div style="font-weight:600;margin-bottom:6px">Upload Sales Data</div>
+          <div style="background:var(--bg);border:2px dashed var(--border);border-radius:10px;padding:24px;text-align:center">
+            <div style="font-size:2rem;margin-bottom:8px">📊</div>
+            <input type="file" id="sales-file" accept=".csv" style="display:none" onchange="uploadData('sales')">
+            <button class="btn btn-secondary" onclick="document.getElementById('sales-file').click()">Choose CSV File</button>
+            <div id="sales-upload-status" style="margin-top:8px;font-size:.8rem;color:var(--muted)">sales_data.csv</div>
+          </div>
+        </div>
+        <div>
+          <div style="font-weight:600;margin-bottom:6px">Upload Customer Data</div>
+          <div style="background:var(--bg);border:2px dashed var(--border);border-radius:10px;padding:24px;text-align:center">
+            <div style="font-size:2rem;margin-bottom:8px">👥</div>
+            <input type="file" id="customers-file" accept=".csv" style="display:none" onchange="uploadData('customers')">
+            <button class="btn btn-secondary" onclick="document.getElementById('customers-file').click()">Choose CSV File</button>
+            <div id="customers-upload-status" style="margin-top:8px;font-size:.8rem;color:var(--muted)">customers_data.csv</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Report History -->
+    <div class="card">
+      <div class="card-header"><div class="card-title">📋 Report History</div><button class="btn btn-secondary btn-sm" onclick="loadHistory()">Refresh</button></div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Report Type</th><th>Format</th><th>Generated By</th><th>Date</th><th>Status</th></tr></thead>
+          <tbody id="history-table"><tr><td colspan="5" style="text-align:center;padding:20px;color:var(--muted)">Loading history...</td></tr></tbody>
+        </table>
+      </div>
+    </div>`;
+
+  loadHistory();
+});
+
+async function generateAIReport() {
+  const period = document.getElementById('ai-report-period').value;
+  const output = document.getElementById('ai-report-output');
+  output.style.display = 'block';
+  output.innerHTML = `<div style="text-align:center"><div class="spinner" style="margin:0 auto 10px"></div>Generating AI report with Gemini...</div>`;
+  try {
+    const data = await apiFetch(`/analytics/ai-report?period=${period}`);
+    output.innerHTML = `
+      <h3 style="margin-bottom:14px;color:var(--dark)">📊 ${capitalize(period)} Sales Report — AI Analysis</h3>
+      <div style="background:white;border-radius:8px;padding:16px;margin-bottom:12px;border-left:4px solid var(--primary)">
+        <strong>Executive Summary</strong><p style="margin-top:6px;font-size:.9rem;line-height:1.7">${data.executive_summary||'—'}</p>
+      </div>
+      <div class="grid-2" style="gap:12px;margin-bottom:12px">
+        <div style="background:white;border-radius:8px;padding:14px">
+          <strong style="color:#22c55e">✅ Highlights</strong>
+          <ul style="margin-top:8px;padding-left:18px;font-size:.85rem;line-height:1.8">
+            ${(data.performance_highlights||[]).map(h=>`<li>${h}</li>`).join('')}
+          </ul>
+        </div>
+        <div style="background:white;border-radius:8px;padding:14px">
+          <strong style="color:#ef4444">⚠️ Concerns</strong>
+          <ul style="margin-top:8px;padding-left:18px;font-size:.85rem;line-height:1.8">
+            ${(data.concerns||[]).map(c=>`<li>${c}</li>`).join('')}
+          </ul>
+        </div>
+      </div>
+      <div style="background:white;border-radius:8px;padding:14px">
+        <strong>🎯 Action Items</strong>
+        <ul style="margin-top:8px;padding-left:18px;font-size:.85rem;line-height:1.8">
+          ${(data.action_items||[]).map(a=>`<li>${a}</li>`).join('')}
+        </ul>
+      </div>`;
+    showToast('AI report generated!', 'success');
+  } catch(err) { output.innerHTML = `<p style="color:var(--danger)">Failed: ${err.message}</p>`; }
+}
+
+async function downloadReport(type, fmt) {
+  showToast(`Generating ${fmt.toUpperCase()} report...`, 'info');
+  try {
+    let url;
+    if (fmt === 'pdf')   url = `/api/reports/pdf?report_type=${type}`;
+    else if(fmt==='excel') url = `/api/reports/excel`;
+    else url = `/api/reports/csv?dataset=${type}`;
+
+    const res = await fetch('http://localhost:8000' + url, { headers: Auth.headers() });
+    if (!res.ok) throw new Error('Download failed');
+    const blob = await res.blob();
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `salesgenieai_${type}_${new Date().toISOString().slice(0,10)}.${fmt==='excel'?'xlsx':fmt}`;
+    link.click();
+    showToast('Report downloaded!', 'success');
+  } catch(err) { showToast('Download failed: ' + err.message, 'error'); }
+}
+
+async function trainModel(id) {
+  const statusEl = document.getElementById(`model-status-${id}`);
+  statusEl.textContent = 'Training...';
+  try {
+    const r = await apiFetch(`/ml/train/${id}`, { method:'POST' });
+    const auc = r.metrics?.roc_auc;
+    statusEl.innerHTML = `<span style="color:#22c55e">✅ Trained${auc?` | AUC: ${auc}`:''}</span>`;
+    showToast(`${id} model trained successfully!`, 'success');
+  } catch(err) { statusEl.innerHTML = `<span style="color:#ef4444">❌ Failed</span>`; showToast('Training failed: ' + err.message, 'error'); }
+}
+
+async function uploadData(type) {
+  const fileEl = document.getElementById(`${type}-file`);
+  const file = fileEl.files[0];
+  if (!file) return;
+  const statusEl = document.getElementById(`${type}-upload-status`);
+  statusEl.textContent = 'Uploading...';
+  const formData = new FormData();
+  formData.append('file', file);
+  try {
+    const res = await fetch(`http://localhost:8000/api/upload/${type}`, {
+      method:'POST', headers:{ 'Authorization':'Bearer ' + Auth.getToken() }, body:formData
+    });
+    const data = await res.json();
+    statusEl.innerHTML = `<span style="color:#22c55e">✅ ${data.uploaded} records uploaded</span>`;
+    showToast(`${data.uploaded} ${type} records imported!`, 'success');
+  } catch(err) { statusEl.innerHTML = `<span style="color:#ef4444">❌ Upload failed</span>`; showToast('Upload failed: ' + err.message, 'error'); }
+}
+
+async function loadHistory() {
+  const data = await apiFetch('/reports/history').catch(()=>null);
+  const tbody = document.getElementById('history-table');
+  if (!data?.length) { tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:20px;color:var(--muted)">No reports generated yet</td></tr>'; return; }
+  tbody.innerHTML = data.map(r=>`
+    <tr>
+      <td style="font-weight:600">${capitalize(r.report_type||'—')}</td>
+      <td><span class="badge badge-blue">${(r.format||'').toUpperCase()}</span></td>
+      <td>${r.generated_by||'system'}</td>
+      <td>${fmtDate(r.generated_at)}</td>
+      <td><span class="badge badge-green">${r.status||'completed'}</span></td>
+    </tr>`).join('');
+}
+</script>
+</body>
+</html>

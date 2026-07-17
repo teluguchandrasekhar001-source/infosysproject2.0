@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SalesGenieAI – Login</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+body { background: var(--dark); display:flex; align-items:center; justify-content:center; min-height:100vh; }
+.login-wrap { display:grid; grid-template-columns:1fr 1fr; min-height:100vh; width:100%; }
+.login-left {
+  background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #312e81 100%);
+  display:flex; flex-direction:column; justify-content:center; padding:60px;
+  position:relative; overflow:hidden;
+}
+.login-left::before {
+  content:''; position:absolute; inset:0;
+  background: url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%236366f1' fill-opacity='0.07'%3E%3Ccircle cx='30' cy='30' r='4'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E");
+}
+.login-brand { display:flex; align-items:center; gap:14px; margin-bottom:48px; position:relative; }
+.login-brand-icon {
+  width:52px; height:52px; border-radius:14px;
+  background:linear-gradient(135deg,var(--primary),var(--primary-dark));
+  display:flex; align-items:center; justify-content:center; font-size:26px;
+}
+.login-brand-name { font-size:1.6rem; font-weight:800; color:white; }
+.login-brand-tag  { font-size:.8rem; color:#a5b4fc; }
+.login-headline { font-size:2.4rem; font-weight:800; color:white; line-height:1.2; margin-bottom:16px; position:relative; }
+.login-headline span { color:#818cf8; }
+.login-desc { font-size:1rem; color:#94a3b8; line-height:1.7; max-width:380px; margin-bottom:40px; position:relative; }
+.feature-list { display:flex; flex-direction:column; gap:14px; position:relative; }
+.feature-item { display:flex; align-items:center; gap:12px; color:#cbd5e1; font-size:.875rem; }
+.feature-item .fi-icon {
+  width:32px; height:32px; border-radius:8px;
+  background:rgba(99,102,241,.2); display:flex; align-items:center;
+  justify-content:center; font-size:.9rem; flex-shrink:0;
+}
+.login-right {
+  background:white; display:flex; align-items:center; justify-content:center;
+  padding:40px;
+}
+.login-card { width:100%; max-width:400px; }
+.login-card h2 { font-size:1.6rem; font-weight:700; color:var(--dark); margin-bottom:6px; }
+.login-card p  { color:var(--muted); font-size:.875rem; margin-bottom:32px; }
+.tab-btns { display:flex; background:var(--bg); border-radius:8px; padding:3px; margin-bottom:28px; }
+.tab-btn {
+  flex:1; padding:8px; border-radius:6px; font-size:.875rem;
+  font-weight:500; color:var(--muted); cursor:pointer;
+  transition:var(--transition); border:none; background:none;
+}
+.tab-btn.active { background:white; color:var(--dark); box-shadow:var(--shadow); }
+.tab-content { display:none; }
+.tab-content.active { display:block; }
+.divider { text-align:center; margin:16px 0; color:var(--muted); font-size:.8rem; position:relative; }
+.divider::before { content:''; position:absolute; left:0; top:50%;
+  width:44%; height:1px; background:var(--border); }
+.divider::after  { content:''; position:absolute; right:0; top:50%;
+  width:44%; height:1px; background:var(--border); }
+@media (max-width:768px) {
+  .login-wrap { grid-template-columns:1fr; }
+  .login-left { display:none; }
+  .login-right { padding:24px; }
+}
+</style>
+</head>
+<body>
+<div class="login-wrap">
+  <!-- Left branding panel -->
+  <div class="login-left">
+    <div class="login-brand">
+      <div class="login-brand-icon">🧞</div>
+      <div>
+        <div class="login-brand-name">SalesGenieAI</div>
+        <div class="login-brand-tag">AI-Powered Sales Intelligence</div>
+      </div>
+    </div>
+    <h1 class="login-headline">Your AI Sales <span>Employee</span> is Ready</h1>
+    <p class="login-desc">Analyze performance, predict revenue, manage customers, and automate communication — all powered by Gemini AI and advanced ML.</p>
+    <div class="feature-list">
+      <div class="feature-item"><div class="fi-icon">📊</div>Real-time Sales Analytics & Forecasting</div>
+      <div class="feature-item"><div class="fi-icon">🤖</div>Gemini AI Chat & Business Insights</div>
+      <div class="feature-item"><div class="fi-icon">🎯</div>ML Lead Scoring & Churn Prediction</div>
+      <div class="feature-item"><div class="fi-icon">📧</div>Automated Email & WhatsApp Campaigns</div>
+      <div class="feature-item"><div class="fi-icon">👥</div>Customer 360 CRM with Segmentation</div>
+    </div>
+  </div>
+
+  <!-- Right login panel -->
+  <div class="login-right">
+    <div class="login-card">
+      <h2>Welcome back 👋</h2>
+      <p>Sign in to your SalesGenieAI account</p>
+
+      <div class="tab-btns">
+        <button class="tab-btn active" onclick="switchTab('login')">Sign In</button>
+        <button class="tab-btn" onclick="switchTab('register')">Register</button>
+      </div>
+
+      <!-- Login Form -->
+      <div id="tab-login" class="tab-content active">
+        <form id="login-form">
+          <div class="form-group">
+            <label class="form-label">Email Address</label>
+            <input type="email" id="login-email" class="form-control" placeholder="you@company.com" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Password</label>
+            <input type="password" id="login-password" class="form-control" placeholder="••••••••" required>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;" id="login-btn">
+            <span id="login-spinner" class="spinner" style="display:none"></span>
+            Sign In
+          </button>
+          <p style="text-align:center;margin-top:12px;font-size:.8rem;color:var(--muted)">
+            Forgot password? <a href="#" style="color:var(--primary)">Reset it</a>
+          </p>
+        </form>
+      </div>
+
+      <!-- Register Form -->
+      <div id="tab-register" class="tab-content">
+        <form id="register-form">
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">Full Name</label>
+              <input type="text" id="reg-name" class="form-control" placeholder="John Doe" required>
+            </div>
+            <div class="form-group">
+              <label class="form-label">Company</label>
+              <input type="text" id="reg-company" class="form-control" placeholder="Acme Corp">
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Email Address</label>
+            <input type="email" id="reg-email" class="form-control" placeholder="you@company.com" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Password</label>
+            <input type="password" id="reg-password" class="form-control" placeholder="Min 8 characters" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label">Role</label>
+            <select id="reg-role" class="form-control">
+              <option value="sales_employee">Sales Employee</option>
+              <option value="sales_manager">Sales Manager</option>
+              <option value="marketing_team">Marketing Team</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;padding:12px;" id="reg-btn">
+            <span id="reg-spinner" class="spinner" style="display:none"></span>
+            Create Account
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="assets/js/app.js"></script>
+<script>
+document.addEventListener('DOMContentLoaded', () => { redirectIfLoggedIn(); });
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab-btn').forEach((b,i) => b.classList.toggle('active', i === (tab==='login'?0:1)));
+  document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+document.getElementById('login-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = document.getElementById('login-btn');
+  const spinner = document.getElementById('login-spinner');
+  btn.disabled = true; spinner.style.display = 'inline-block';
+  try {
+    const data = await apiFetch('/auth/login', {
+      method: 'POST',
+      body: { email: document.getElementById('login-email').value, password: document.getElementById('login-password').value }
+    });
+    Auth.setToken(data.access_token);
+    Auth.setUser(data.user);
+    showToast('Welcome back! Redirecting...', 'success');
+    setTimeout(() => window.location.href = 'dashboard.html', 800);
+  } catch (err) {
+    showToast(err.message || 'Login failed. Check credentials.', 'error');
+    btn.disabled = false; spinner.style.display = 'none';
+  }
+});
+
+document.getElementById('register-form').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = document.getElementById('reg-btn');
+  const spinner = document.getElementById('reg-spinner');
+  btn.disabled = true; spinner.style.display = 'inline-block';
+  try {
+    const data = await apiFetch('/auth/register', {
+      method: 'POST',
+      body: {
+        full_name: document.getElementById('reg-name').value,
+        email: document.getElementById('reg-email').value,
+        password: document.getElementById('reg-password').value,
+        role: document.getElementById('reg-role').value,
+        company: document.getElementById('reg-company').value,
+      }
+    });
+    Auth.setToken(data.access_token);
+    Auth.setUser(data.user);
+    showToast('Account created! Redirecting...', 'success');
+    setTimeout(() => window.location.href = 'dashboard.html', 800);
+  } catch (err) {
+    showToast(err.message || 'Registration failed.', 'error');
+    btn.disabled = false; spinner.style.display = 'none';
+  }
+});
+</script>
+</body>
+</html>
